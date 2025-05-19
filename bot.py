@@ -10,7 +10,7 @@ voice_creator_channel_name = "🎙Создать комнату"
 text_command_channel_name = "📋управление"
 log_channel_name = "logsvoice"
 
-user_voice_channels = {}
+user_voice_channels = {}  # {owner_id: channel_id}
 
 @bot.event
 async def on_ready():
@@ -25,13 +25,6 @@ async def on_member_join(member):
     else:
         print("Роль не найдена")
 
-async def delayed_delete(ctx, delay=7):
-    await asyncio.sleep(delay)
-    try:
-        await ctx.message.delete()
-    except:
-        pass
-
 async def log_event(guild, message):
     log_channel = discord.utils.get(guild.text_channels, name=log_channel_name)
     if log_channel:
@@ -40,11 +33,48 @@ async def log_event(guild, message):
 @bot.command()
 async def ping(ctx):
     await ctx.send('+', delete_after=7)
-    await delayed_delete(ctx)
+
+@bot.event
+async def on_voice_state_update(member, before, after):
+    guild = member.guild
+
+    if after.channel and after.channel.name == voice_creator_channel_name:
+        voice_category = discord.utils.get(guild.categories, name="▌Voice▐")
+        if not voice_category:
+            print("Категория ▌Voice▐ не найдена.")
+            return
+
+        new_channel = await guild.create_voice_channel(
+            name=f"{member.name}🔊",
+            category=voice_category,
+            reason="Создание личной комнаты"
+        )
+        await new_channel.set_permissions(member, connect=True, manage_channels=True)
+        await member.move_to(new_channel)
+        user_voice_channels[member.id] = new_channel.id
+
+        await log_event(guild, f"✅ {member.mention} создал комнату: **{new_channel.name}**")
+
+    if before.channel and before.channel.id in user_voice_channels.values():
+        channel = before.channel
+        if len(channel.members) == 0:
+            await channel.delete()
+            to_remove = [uid for uid, cid in user_voice_channels.items() if cid == channel.id]
+            for uid in to_remove:
+                del user_voice_channels[uid]
+            await log_event(guild, f"❌ Комната **{channel.name}** была удалена (пустая).")
+        else:
+            for uid, cid in list(user_voice_channels.items()):
+                if cid == channel.id and uid == member.id:
+                    new_owner = channel.members[0]
+                    await channel.set_permissions(new_owner, connect=True, manage_channels=True)
+                    del user_voice_channels[uid]
+                    user_voice_channels[new_owner.id] = channel.id
+                    await log_event(guild, f"🔁 Комната **{channel.name}** передана от {member.mention} к {new_owner.mention}")
+                    break
 
 @bot.command()
 async def people(ctx, limit: int):
-    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     channel_id = user_voice_channels.get(ctx.author.id)
@@ -57,7 +87,6 @@ async def people(ctx, limit: int):
 
 @bot.command()
 async def rename(ctx, *, name):
-    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     channel_id = user_voice_channels.get(ctx.author.id)
@@ -70,7 +99,6 @@ async def rename(ctx, *, name):
 
 @bot.command()
 async def lock(ctx):
-    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     channel_id = user_voice_channels.get(ctx.author.id)
@@ -83,7 +111,6 @@ async def lock(ctx):
 
 @bot.command()
 async def unlock(ctx):
-    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     channel_id = user_voice_channels.get(ctx.author.id)
@@ -96,7 +123,6 @@ async def unlock(ctx):
 
 @bot.command()
 async def transfer(ctx, member: discord.Member):
-    await delayed_delete(ctx)
     channel_id = user_voice_channels.get(ctx.author.id)
     if not channel_id:
         await ctx.send("Ты не владеешь комнатой.", delete_after=7)
@@ -113,7 +139,6 @@ async def transfer(ctx, member: discord.Member):
 
 @bot.command()
 async def check(ctx):
-    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     cid = user_voice_channels.get(ctx.author.id)
@@ -130,11 +155,6 @@ async def check(ctx):
                     return
     await ctx.send("Ты не владеешь комнатой и не находишься в ней.", delete_after=7)
 
-@bot.command()
-async def ping(ctx):
-    await ctx.send('+', delete_after=7)
-    await delayed_delete(ctx)
-
 @bot.event
 async def on_message(message):
     if message.author.bot:
@@ -145,13 +165,13 @@ async def on_message(message):
         if message.content.startswith('!'):
             if not ctx.command:
                 try:
-                    await message.delete()
+                    await message.delete()  # неизвестная команда — сразу
                 except:
                     pass
                 return
         else:
             try:
-                await message.delete()
+                await message.delete()  # мусор — сразу
             except:
                 pass
             return
@@ -160,6 +180,7 @@ async def on_message(message):
 
 @bot.event
 async def on_command_error(ctx, error):
+    # Любая ошибка команды — удалить сообщение сразу
     try:
         await ctx.message.delete()
     except:
