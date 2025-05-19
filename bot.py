@@ -151,5 +151,27 @@ async def on_command_error(ctx, error):
         try:
             await ctx.message.delete()
         except:
-            pass       
+            pass
+@bot.command()
+async def check(ctx):
+    await clean_command(ctx)
+
+    if ctx.channel.name != text_command_channel_name:
+        return
+
+    # Получаем ID голосового канала, которым владеет пользователь
+    user_channel_id = user_voice_channels.get(ctx.author.id)
+
+    if user_channel_id:
+        channel = ctx.guild.get_channel(user_channel_id)
+        await ctx.send(f"Ты владелец комнаты: {channel.name}", delete_after=5)
+    else:
+        # Ищем владельца по каналу, если пользователь внутри своей комнаты
+        for uid, cid in user_voice_channels.items():
+            if ctx.author.voice and ctx.author.voice.channel and ctx.author.voice.channel.id == cid:
+                owner = ctx.guild.get_member(uid)
+                if owner:
+                    await ctx.send(f"Владелец этой комнаты: {owner.mention}", delete_after=5)
+                    return
+        await ctx.send("Ты не владеешь голосовой комнатой и не находишься в ней.", delete_after=5)
 bot.run(os.getenv("DISCORD_TOKEN"))
