@@ -1,4 +1,7 @@
 import discord
+import os
+
+
 from discord.ext import commands
 
 intents = discord.Intents.default()
@@ -13,5 +16,4 @@ async def on_member_join(member):
         print(f"Роль {role.name} выдана участнику {member.name}")
     else:
         print("Роль не найдена")
-
-bot.run('MTA3ODExMTEzNzg1MTI0NDU1NA.GAoTvR.DuBBcSmTiCjMmC8DrTGM8J1To9enk_wXMJ88Q8')
+bot.run(os.getenv("DISCORD_TOKEN"))
