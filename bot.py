@@ -30,17 +30,21 @@ async def log_event(guild, message):
     if log_channel:
         await log_channel.send(message)
 
-async def delayed_delete(ctx, delay=7):
+async def delayed_delete(message, delay=7):
     await asyncio.sleep(delay)
     try:
-        await ctx.message.delete()
+        await message.delete()
     except:
         pass
 
+async def reply_and_delete(ctx, content):
+    reply = await ctx.send(content)
+    asyncio.create_task(delayed_delete(reply))
+    asyncio.create_task(delayed_delete(ctx.message))
+
 @bot.command()
 async def ping(ctx):
-    await ctx.send('+', delete_after=7)
-    await delayed_delete(ctx)
+    await reply_and_delete(ctx, '+')
 
 @bot.event
 async def on_voice_state_update(member, before, after):
@@ -83,91 +87,85 @@ async def on_voice_state_update(member, before, after):
 
 @bot.command()
 async def people(ctx, limit: int):
-    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     channel_id = user_voice_channels.get(ctx.author.id)
     if not channel_id:
-        await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=7)
+        await reply_and_delete(ctx, "Ты не владеешь голосовой комнатой.")
         return
     channel = ctx.guild.get_channel(channel_id)
     await channel.edit(user_limit=limit)
-    await ctx.send(f"Ограничение установлено: {limit} чел.", delete_after=7)
+    await reply_and_delete(ctx, f"Ограничение установлено: {limit} чел.")
 
 @bot.command()
 async def rename(ctx, *, name):
-    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     channel_id = user_voice_channels.get(ctx.author.id)
     if not channel_id:
-        await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=7)
+        await reply_and_delete(ctx, "Ты не владеешь голосовой комнатой.")
         return
     channel = ctx.guild.get_channel(channel_id)
     await channel.edit(name=name)
-    await ctx.send(f"Название изменено на: {name}", delete_after=7)
+    await reply_and_delete(ctx, f"Название изменено на: {name}")
 
 @bot.command()
 async def lock(ctx):
-    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     channel_id = user_voice_channels.get(ctx.author.id)
     if not channel_id:
-        await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=7)
+        await reply_and_delete(ctx, "Ты не владеешь голосовой комнатой.")
         return
     channel = ctx.guild.get_channel(channel_id)
     await channel.set_permissions(ctx.guild.default_role, connect=False)
-    await ctx.send("Комната закрыта.", delete_after=7)
+    await reply_and_delete(ctx, "Комната закрыта.")
 
 @bot.command()
 async def unlock(ctx):
-    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     channel_id = user_voice_channels.get(ctx.author.id)
     if not channel_id:
-        await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=7)
+        await reply_and_delete(ctx, "Ты не владеешь голосовой комнатой.")
         return
     channel = ctx.guild.get_channel(channel_id)
     await channel.set_permissions(ctx.guild.default_role, connect=True)
-    await ctx.send("Комната открыта.", delete_after=7)
+    await reply_and_delete(ctx, "Комната открыта.")
 
 @bot.command()
 async def transfer(ctx, member: discord.Member):
-    await delayed_delete(ctx)
     channel_id = user_voice_channels.get(ctx.author.id)
     if not channel_id:
-        await ctx.send("Ты не владеешь комнатой.", delete_after=7)
+        await reply_and_delete(ctx, "Ты не владеешь комнатой.")
         return
     if member.bot:
-        await ctx.send("Нельзя передавать комнату боту.", delete_after=7)
+        await reply_and_delete(ctx, "Нельзя передавать комнату боту.")
         return
     channel = ctx.guild.get_channel(channel_id)
     await channel.set_permissions(member, connect=True, manage_channels=True)
     del user_voice_channels[ctx.author.id]
     user_voice_channels[member.id] = channel.id
-    await ctx.send(f"Ты передал(а) комнату пользователю {member.mention}.", delete_after=7)
+    await reply_and_delete(ctx, f"Ты передал(а) комнату пользователю {member.mention}.")
     await log_event(ctx.guild, f"📤 {ctx.author.mention} передал(а) комнату {channel.name} пользователю {member.mention}")
 
 @bot.command()
 async def check(ctx):
-    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     cid = user_voice_channels.get(ctx.author.id)
     if cid:
         channel = ctx.guild.get_channel(cid)
-        await ctx.send(f"Ты владелец комнаты: {channel.name}", delete_after=7)
+        await reply_and_delete(ctx, f"Ты владелец комнаты: {channel.name}")
         return
     if ctx.author.voice and ctx.author.voice.channel:
         channel = ctx.author.voice.channel
         for member in channel.members:
             perms = channel.overwrites_for(member)
             if perms.manage_channels:
-                await ctx.send(f"Владелец этой комнаты: {member.mention}", delete_after=7)
+                await reply_and_delete(ctx, f"Владелец этой комнаты: {member.mention}")
                 return
-    await ctx.send("Ты не владеешь комнатой и не находишься в ней.", delete_after=7)
+    await reply_and_delete(ctx, "Ты не владеешь комнатой и не находишься в ней.")
 
 @bot.event
 async def on_message(message):
