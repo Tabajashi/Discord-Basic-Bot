@@ -113,7 +113,26 @@ async def lock(ctx):
     channel = ctx.guild.get_channel(channel_id)
     await channel.set_permissions(ctx.guild.default_role, connect=False)
     await ctx.send("Комната закрыта.", delete_after=5)
+    
+@bot.command()
+async def transfer(ctx, member: discord.Member):
+    await clean_command(ctx)
 
+    channel_id = user_voice_channels.get(ctx.author.id)
+    if not channel_id:
+        await ctx.send("Ты не владеешь комнатой.", delete_after=5)
+        return
+
+    if member.bot:
+        await ctx.send("Нельзя передавать комнату боту.", delete_after=5)
+        return
+
+    channel = ctx.guild.get_channel(channel_id)
+    await channel.set_permissions(member, connect=True, manage_channels=True)
+    del user_voice_channels[ctx.author.id]
+    user_voice_channels[member.id] = channel.id
+
+    await ctx.send(f"Ты передал(а) комнату пользователю {member.mention}.", delete_after=5)
 @bot.command()
 async def unlock(ctx):
     await clean_command(ctx)
