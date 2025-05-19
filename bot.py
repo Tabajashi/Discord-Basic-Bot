@@ -12,6 +12,99 @@ log_channel_name = "logsvoice"
 
 user_voice_channels = {}  # {owner_id: channel_id}
 
+mod_roles = [
+    "﴾𐕣﴿ CHAOS:HEAD ﴾𐕣﴿",
+    "﴾♱﴿  PROGENITOR ﴾♱﴿",
+    "✿ Curator",
+    "✪ Administration",
+    "★ Moderator",
+    "✩ Support"
+]
+
+def has_mod_role(member):
+    return any(role.name in mod_roles for role in member.roles)
+
+def parse_duration(duration_str):
+    mapping = {
+        'с': 'seconds', 's': 'seconds',
+        'м': 'minutes', 'm': 'minutes',
+        'ч': 'hours', 'h': 'hours',
+        'д': 'days', 'd': 'days',
+        'н': 'weeks', 'w': 'weeks'
+    }
+    num = ''.join(filter(str.isdigit, duration_str))
+    unit = ''.join(filter(str.isalpha, duration_str)).lower()
+    if not num or unit not in mapping:
+        return None
+    return timedelta(**{mapping[unit]: int(num)})
+
+async def log_event(guild, message, channel_name):
+    log_channel = discord.utils.get(guild.text_channels, name=channel_name)
+    if log_channel:
+        await log_channel.send(message)
+
+async def reply_and_delete(ctx, content, delay=7):
+    reply = await ctx.send(content)
+    await asyncio.sleep(delay)
+    try:
+        await reply.delete()
+        await ctx.message.delete()
+    except:
+        pass
+
+def setup_moderation_commands(bot):
+
+    @bot.command()
+    async def ban(ctx, member: discord.Member, *, reason="Без причины"):
+        if not has_mod_role(ctx.author):
+            return
+        await member.ban(reason=reason)
+        await reply_and_delete(ctx, f"{member.mention} был забанен. Причина: {reason}")
+        await log_event(ctx.guild, f"🔨 {ctx.author.mention} забанил {member.mention}. Причина: {reason}", "logsban")
+
+    @bot.command()
+    async def mute(ctx, member: discord.Member, duration: str, *, reason="Без причины"):
+        if not has_mod_role(ctx.author):
+            await reply_and_delete(ctx, "У тебя нет прав на использование этой команды.")
+            return
+        delta = parse_duration(duration)
+        if not delta:
+            await reply_and_delete(ctx, "Неверный формат длительности. Используй 60с, 5м, 1ч и т.п.")
+            return
+
+        mute_role = discord.utils.get(ctx.guild.roles, name="Muted")
+        if not mute_role:
+            mute_role = await ctx.guild.create_role(name="Muted")
+            for channel in ctx.guild.channels:
+                if isinstance(channel, discord.TextChannel):
+                    await channel.set_permissions(mute_role, send_messages=False)
+                elif isinstance(channel, discord.VoiceChannel):
+                    await channel.set_permissions(mute_role, speak=False)
+
+        await member.add_roles(mute_role, reason=reason)
+        await reply_and_delete(ctx, f"{member.mention} был замучен на {duration}. Причина: {reason}")
+        await log_event(ctx.guild, f"🔇 {ctx.author.mention} замутил {member.mention} на {duration}. Причина: {reason}", "logsmute")
+
+        await asyncio.sleep(delta.total_seconds())
+        if mute_role in member.roles:
+            await member.remove_roles(mute_role, reason="Mute time expired")
+
+    @bot.command()
+    async def timeout(ctx, member: discord.Member, duration: str, *, reason="Без причины"):
+        if not has_mod_role(ctx.author):
+            await reply_and_delete(ctx, "У тебя нет прав на использование этой команды.")
+            return
+        delta = parse_duration(duration)
+        if not delta:
+            await reply_and_delete(ctx, "Неверный формат длительности. Используй 60с, 5м, 1ч и т.п.")
+            return
+        try:
+            await member.edit(timeout=delta, reason=reason)
+            await reply_and_delete(ctx, f"{member.mention} получил тайм-аут на {duration}. Причина: {reason}")
+            await log_event(ctx.guild, f"⏲ {ctx.author.mention} дал тайм-аут {member.mention} на {duration}. Причина: {reason}", "logstimeout")
+        except Exception as e:
+            await reply_and_delete(ctx, f"Ошибка: {e}")
+
 @bot.event
 async def on_ready():
     print(f"Бот {bot.user} запущен!")
