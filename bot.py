@@ -7,11 +7,20 @@ bot = commands.Bot(command_prefix='!', intents=intents)
 
 voice_creator_channel_name = "🎙Создать комнату"
 text_command_channel_name = "📋управление"
-user_voice_channels = {}  
+user_voice_channels = {}  ## {owner_id: channel_id}
 
 @bot.event
 async def on_ready():
     print(f"Бот {bot.user} запущен!")
+
+@bot.event
+async def on_member_join(member):
+    role = discord.utils.get(member.guild.roles, name="✖unverified✖")
+    if role:
+        await member.add_roles(role)
+        print(f"Роль {role.name} выдана участнику {member.name}")
+    else:
+        print("Роль не найдена")
 
 @bot.command()
 async def ping(ctx):
@@ -23,7 +32,7 @@ async def on_voice_state_update(member, before, after):
     guild = member.guild
     category = after.channel.category if after.channel else None
 
-    
+    ## если зашёл в "создать комнату"
     if after.channel and after.channel.name == voice_creator_channel_name:
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(connect=False),
@@ -39,16 +48,15 @@ async def on_voice_state_update(member, before, after):
         await member.move_to(new_channel)
         user_voice_channels[member.id] = new_channel.id
 
-   
+    ## если вышел из своей комнаты
     if before.channel and before.channel.id in user_voice_channels.values():
-        
         if len(before.channel.members) == 0:
             await before.channel.delete()
             to_remove = [uid for uid, cid in user_voice_channels.items() if cid == before.channel.id]
             for uid in to_remove:
                 del user_voice_channels[uid]
         else:
-            
+            ## назначить нового владельца
             for uid, cid in user_voice_channels.items():
                 if cid == before.channel.id and uid == member.id:
                     new_owner = before.channel.members[0]
@@ -57,7 +65,7 @@ async def on_voice_state_update(member, before, after):
                     user_voice_channels[new_owner.id] = before.channel.id
                     break
 
-
+## утилита для удаления команд
 async def clean_command(ctx):
     try:
         await ctx.message.delete()
@@ -73,7 +81,8 @@ async def people(ctx, limit: int):
 
     channel_id = user_voice_channels.get(ctx.author.id)
     if not channel_id:
-        return await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=5)
+        await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=5)
+        return
 
     channel = ctx.guild.get_channel(channel_id)
     await channel.edit(user_limit=limit)
@@ -88,7 +97,8 @@ async def rename(ctx, *, name):
 
     channel_id = user_voice_channels.get(ctx.author.id)
     if not channel_id:
-        return await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=5)
+        await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=5)
+        return
 
     channel = ctx.guild.get_channel(channel_id)
     await channel.edit(name=name)
@@ -103,7 +113,8 @@ async def lock(ctx):
 
     channel_id = user_voice_channels.get(ctx.author.id)
     if not channel_id:
-        return await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=5)
+        await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=5)
+        return
 
     channel = ctx.guild.get_channel(channel_id)
     await channel.set_permissions(ctx.guild.default_role, connect=False)
@@ -118,16 +129,29 @@ async def unlock(ctx):
 
     channel_id = user_voice_channels.get(ctx.author.id)
     if not channel_id:
-        return await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=5)
+        await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=5)
+        return
 
     channel = ctx.guild.get_channel(channel_id)
     await channel.set_permissions(ctx.guild.default_role, connect=True)
     await ctx.send("Комната открыта.", delete_after=5)
 
-
+## удаление сообщений с ошибочными командами
+@bot.event
+async def on_message(message):
+    if message.channel.name == text_command_channel_name:
+        ## eсли сообщение не команда и не от бота — удалить
+        if not message.content.startswith('!') and not message.author.bot:
+            await message.delete()
+            return  ## Не продолжаем обработку
+    await bot.process_commands(message)
 @bot.event
 async def on_command_error(ctx, error):
     if isinstance(error, commands.CommandNotFound):
-        await ctx.message.delete()
+        try:
+            await ctx.message.delete()
+        except:
+            pass
+        @bot.event
 
 bot.run(os.getenv("DISCORD_TOKEN"))
