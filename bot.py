@@ -151,7 +151,5 @@ async def on_command_error(ctx, error):
         try:
             await ctx.message.delete()
         except:
-            pass
-        @bot.event
-
+            pass       
 bot.run(os.getenv("DISCORD_TOKEN"))
