@@ -290,5 +290,5 @@ async def on_command_error(ctx, error):
     except:
         pass
     print(f"Ошибка: {error}")
-
+setup_moderation_commands(bot)
 bot.run(os.getenv("DISCORD_TOKEN"))
