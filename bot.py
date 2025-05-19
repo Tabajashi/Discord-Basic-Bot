@@ -16,6 +16,8 @@ async def on_member_join(member):
         print(f"Роль {role.name} выдана участнику {member.name}")
     else:
         print("Роль не найдена")
+bot = commands.Bot(command_prefix="!", intents=intents)
+
 @bot.event
 async def on_ready():
     print(f"Бот {bot.user} запущен!")
@@ -23,7 +25,7 @@ async def on_ready():
 @bot.event
 async def on_message(message):
     if message.author.bot:
-        return  
+        return
 
     if message.content == "+ping":
         await message.channel.send("+")
