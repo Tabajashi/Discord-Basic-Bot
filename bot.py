@@ -51,13 +51,11 @@ async def reply_and_delete(ctx, content):
     asyncio.create_task(delayed_delete(reply))
     asyncio.create_task(delayed_delete(ctx.message))
 
-# ===== Voice Room Management (unchanged) =====
-# [EXISTING VOICE MANAGEMENT CODE]
-
-# ===== Moderation Commands =====
+# Проверка ролей модераторов
 def has_mod_role(member):
     return any(role.name in mod_roles for role in member.roles)
 
+# Парсинг длительности (например, 5м, 1ч, 30с и т.д.)
 def parse_duration(duration_str):
     mapping = {
         'с': 'seconds', 's': 'seconds',
@@ -72,6 +70,7 @@ def parse_duration(duration_str):
         return None
     return timedelta(**{mapping[unit]: int(num)})
 
+# Команда бан
 @bot.command()
 async def ban(ctx, member: discord.Member, *, reason="Без причины"):
     if not has_mod_role(ctx.author):
@@ -80,25 +79,36 @@ async def ban(ctx, member: discord.Member, *, reason="Без причины"):
     await reply_and_delete(ctx, f"{member.mention} был забанен. Причина: {reason}")
     await log_event(ctx.guild, f"🔨 {ctx.author.mention} забанил {member.mention}. Причина: {reason}", channel_name="logsban")
 
+# Команда мут
 @bot.command()
 async def mute(ctx, member: discord.Member, duration: str, *, reason="Без причины"):
     if not has_mod_role(ctx.author):
+        await reply_and_delete(ctx, "У тебя нет прав на использование этой команды.")
         return
+    
     delta = parse_duration(duration)
     if not delta:
-        await reply_and_delete(ctx, "Неверный формат длительности.")
+        await reply_and_delete(ctx, "Неверный формат длительности. Используй 60с, 5м, 1ч и т.п.")
         return
+    
     mute_role = discord.utils.get(ctx.guild.roles, name="Muted")
     if not mute_role:
         mute_role = await ctx.guild.create_role(name="Muted")
         for channel in ctx.guild.channels:
-            await channel.set_permissions(mute_role, speak=False, send_messages=False, add_reactions=False)
+            if isinstance(channel, discord.TextChannel):
+                await channel.set_permissions(mute_role, send_messages=False, add_reactions=False)
+            elif isinstance(channel, discord.VoiceChannel):
+                await channel.set_permissions(mute_role, speak=False)
+    
     await member.add_roles(mute_role, reason=reason)
     await reply_and_delete(ctx, f"{member.mention} был замучен на {duration}. Причина: {reason}")
     await log_event(ctx.guild, f"🔇 {ctx.author.mention} замутил {member.mention} на {duration}. Причина: {reason}", channel_name="logsmute")
+    
     await asyncio.sleep(delta.total_seconds())
-    await member.remove_roles(mute_role, reason="Mute time expired")
+    if mute_role in member.roles:
+        await member.remove_roles(mute_role, reason="Mute time expired")
 
+# Команда тайм-аут
 @bot.command()
 async def timeout(ctx, member: discord.Member, duration: str, *, reason="Без причины"):
     if not has_mod_role(ctx.author):
@@ -114,6 +124,7 @@ async def timeout(ctx, member: discord.Member, duration: str, *, reason="Без 
     except Exception as e:
         await reply_and_delete(ctx, f"Ошибка: {e}")
 
+# Размьютить
 @bot.command()
 async def unmute(ctx, member: discord.Member):
     if not has_mod_role(ctx.author):
@@ -126,6 +137,7 @@ async def unmute(ctx, member: discord.Member):
     else:
         await reply_and_delete(ctx, f"{member.mention} не находится в муте.")
 
+# Убрать тайм-аут
 @bot.command()
 async def untimeout(ctx, member: discord.Member):
     if not has_mod_role(ctx.author):
@@ -136,5 +148,7 @@ async def untimeout(ctx, member: discord.Member):
         await log_event(ctx.guild, f"⏹ {ctx.author.mention} снял тайм-аут с {member.mention}.", channel_name="logstimeout")
     except Exception as e:
         await reply_and_delete(ctx, f"Ошибка: {e}")
+
+# ... Здесь твой существующий код по управлению голосовыми комнатами и другим функционалом (ping, lock, unlock и т.д.) ...
 
 bot.run(os.getenv("DISCORD_TOKEN"))
