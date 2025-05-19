@@ -26,7 +26,7 @@ async def on_member_join(member):
         print("Роль не найдена")
 
 async def clean_command(ctx):
-    await asyncio.sleep(3)
+    await asyncio.sleep(7)
     try:
         await ctx.message.delete()
     except:
@@ -88,7 +88,7 @@ async def people(ctx, limit: int):
         return
     channel_id = user_voice_channels.get(ctx.author.id)
     if not channel_id:
-        msg = await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=3)
+        await ctx.send("Ты не владеешь голосовой комнатой.", delete_after=3)
         return
     channel = ctx.guild.get_channel(channel_id)
     await channel.edit(user_limit=limit)
@@ -171,13 +171,25 @@ async def check(ctx):
 
 @bot.event
 async def on_message(message):
+    if message.author.bot:
+        return
+
     if message.channel.name == text_command_channel_name:
-        if not message.content.startswith('!') or message.author.bot:
+        if message.content.startswith('!'):
+            await bot.process_commands(message)
+            await asyncio.sleep(7)
             try:
                 await message.delete()
             except:
                 pass
             return
+        else:
+            try:
+                await message.delete()
+            except:
+                pass
+            return
+
     await bot.process_commands(message)
 
 @bot.event
