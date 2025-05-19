@@ -14,6 +14,7 @@ log_channel_name = "logsvoice"
 user_voice_channels = {}  # {owner_id: channel_id}
 
 GAMETEST_CHANNEL_NAME = "▌gamestest"
+
 suits = ['♠️', '♥️', '♦️', '♣️']
 ranks = {
     '2': 2, '3': 3, '4': 4, '5': 5, '6': 6,
@@ -35,39 +36,57 @@ def calculate_hand_value(hand):
     return value
 
 
-class JoinButton(discord.ui.View):
-    def __init__(self, timeout=15):
-        super().__init__(timeout=timeout)
-        self.players = {}
-        self.embed_message = None
-        self.countdown = timeout
+class BlackjackGame:
+    def __init__(self, players):
+        self.deck = [(f"{rank}{suit}", value) for rank, value in ranks.items() for suit in suits]
+        random.shuffle(self.deck)
+        self.players = {user: {'hand': [], 'value': 0, 'stood': False} for user in players}
+        self.dealer = {'hand': [], 'value': 0}
 
-    @discord.ui.button(label="Присоединиться", style=discord.ButtonStyle.green, custom_id="join_blackjack")
-    async def join(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if interaction.user.id not in self.players:
-            self.players[interaction.user.id] = interaction.user
-            await interaction.response.send_message("Вы присоединились к игре!", ephemeral=True)
-            await self.update_embed()
+    def deal_initial(self):
+        for player in self.players:
+            self.hit(player)
+            self.hit(player)
+        self.hit('dealer')
+        self.hit('dealer')
+
+    def hit(self, who):
+        card = draw_card(self.deck)
+        if who == 'dealer':
+            self.dealer['hand'].append(card)
+            self.dealer['value'] = calculate_hand_value(self.dealer['hand'])
         else:
-            await interaction.response.send_message("Вы уже в игре.", ephemeral=True)
+            self.players[who]['hand'].append(card)
+            self.players[who]['value'] = calculate_hand_value(self.players[who]['hand'])
 
-    async def update_embed(self):
-        if self.embed_message:
-            joined_list = ', '.join(user.mention for user in self.players.values()) or "никто"
-            embed = discord.Embed(title="🃏 Игра в Блэкджек",
-                                  description=f"⏳ До начала: **{self.countdown}** секунд\n👥 Участники: {joined_list}",
-                                  color=discord.Color.green())
-            await self.embed_message.edit(embed=embed, view=self)
+    def all_stood_or_busted(self):
+        return all(p['stood'] or p['value'] >= 21 for p in self.players.values())
 
-    async def start_timer(self):
-        while self.countdown > 0:
-            await asyncio.sleep(1)
-            self.countdown -= 1
-            await self.update_embed()
+    def dealer_play(self):
+        while self.dealer['value'] < 17:
+            self.hit('dealer')
 
-    async def on_timeout(self):
-        if self.embed_message:
-            await self.embed_message.edit(view=None)
+class PlayerTurn(discord.ui.View):
+    def __init__(self, ctx, game, user):
+        super().__init__(timeout=30)
+        self.ctx = ctx
+        self.game = game
+        self.user = user
+        self.response = None
+
+    @discord.ui.button(label="HIT", style=discord.ButtonStyle.green)
+    async def hit(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user != self.user:
+            return await interaction.response.send_message("Это не ваш ход!", ephemeral=True)
+        self.response = 'hit'
+        self.stop()
+
+    @discord.ui.button(label="STAND", style=discord.ButtonStyle.red)
+    async def stand(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user != self.user:
+            return await interaction.response.send_message("Это не ваш ход!", ephemeral=True)
+        self.response = 'stand'
+        self.stop()
 
 
 @bot.command()
@@ -79,45 +98,59 @@ async def blackjack(ctx, arg):
         await ctx.send("Команда доступна только в канале ▌gamestest.")
         return
 
-    view = JoinButton(timeout=15)
-    embed = discord.Embed(title="🃏 Игра в Блэкджек",
-                          description="⏳ До начала: **15** секунд\n👥 Участники: никто",
-                          color=discord.Color.green())
-    msg = await ctx.send(embed=embed, view=view)
-    view.embed_message = msg
-    await view.start_timer()
+    await ctx.send("🃏 Идёт набор игроков! Нажмите + для входа. 15 секунд.")
 
-    await asyncio.sleep(15)
+    players = {}
+    start = asyncio.get_event_loop().time()
+    while asyncio.get_event_loop().time() - start < 15:
+        try:
+            msg = await bot.wait_for('message', timeout=1.0)
+            if msg.content.strip() == '+' and msg.author.id not in players and not msg.author.bot:
+                players[msg.author.id] = msg.author
+                await ctx.send(f"{msg.author.mention} присоединился!")
+        except asyncio.TimeoutError:
+            continue
 
-    if not view.players:
-        await ctx.send("❌ Игра не началась. Никто не присоединился.")
+    if not players:
+        await ctx.send("❌ Игра отменена. Никто не вошёл.")
         return
 
-    await ctx.send(f"✅ Игра начинается с {len(view.players)} игроками!")
+    game = BlackjackGame(players.values())
+    game.deal_initial()
 
-    # ======== ИГРА БЛЭКДЖЕК ==========
-    deck = [(f"{rank}{suit}", value) for rank, value in ranks.items() for suit in suits]
-    random.shuffle(deck)
+    for user, data in game.players.items():
+        cards = ' | '.join(card[0] for card in data['hand'])
+        await ctx.send(f"{user.mention}, твои карты: {cards} — Сумма: {data['value']}")
 
-    players_data = {}
-    for user in view.players.values():
-        hand = [draw_card(deck), draw_card(deck)]
-        value = calculate_hand_value(hand)
-        players_data[user] = {"hand": hand, "value": value}
+    for user in game.players:
+        while game.players[user]['value'] < 21 and not game.players[user]['stood']:
+            view = PlayerTurn(ctx, game, user)
+            cards = ' | '.join(c[0] for c in game.players[user]['hand'])
+            await ctx.send(f"{user.mention}, твои карты: {cards} — {game.players[user]['value']}", view=view)
+            await view.wait()
+            if view.response == 'hit':
+                game.hit(user)
+                if game.players[user]['value'] > 21:
+                    await ctx.send(f"💥 {user.mention} перебрал! ({game.players[user]['value']})")
+            elif view.response == 'stand':
+                game.players[user]['stood'] = True
 
-    for user, data in players_data.items():
-        cards = ' | '.join(card[0] for card in data["hand"])
-        await ctx.send(f"{user.mention} получил: {cards} — Сумма: **{data['value']}**")
+    game.dealer_play()
+    dealer_cards = ' | '.join(card[0] for card in game.dealer['hand'])
+    await ctx.send(f"🕵️‍♂️ Дилер показывает: {dealer_cards} — {game.dealer['value']}")
 
-    # Определение победителей
-    valid = [(user, data["value"]) for user, data in players_data.items() if data["value"] <= 21]
-    if not valid:
-        await ctx.send("💥 Все перебрали! Победителей нет.")
-        return
-
-    max_val = max(v for _, v in valid)
-    winners = [user.mention for user, v in valid if v == max_val]
-    await ctx.send(f"🏆 Победитель(и) с {max_val} очками: {', '.join(winners)}")
+    for user, data in game.players.items():
+        p_val = data['value']
+        d_val = game.dealer['value']
+        if p_val > 21:
+            result = "❌ Проигрыш (перебор)"
+        elif d_val > 21 or p_val > d_val:
+            result = "✅ Победа!"
+        elif p_val == d_val:
+            result = "⚖️ Ничья."
+        else:
+            result = "❌ Проигрыш."
+        await ctx.send(f"{user.mention}: {result}")
 
 mod_roles = [
     "﴾𐕣﴿ CHAOS:HEAD ﴾𐕣﴿",
