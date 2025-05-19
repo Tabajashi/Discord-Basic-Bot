@@ -2,7 +2,6 @@ import discord
 import os
 from discord.ext import commands
 
-from discord.ext import commands
 
 intents = discord.Intents.default()
 intents.messages = True
