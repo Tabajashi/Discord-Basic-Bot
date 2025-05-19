@@ -8,7 +8,7 @@ bot = commands.Bot(command_prefix='!', intents=intents)
 
 voice_creator_channel_name = "🎙Создать комнату"
 text_command_channel_name = "📋управление"
-log_channel_name = "logs"
+log_channel_name = "logsvoice"
 
 user_voice_channels = {}  # {owner_id: channel_id}
 
@@ -162,12 +162,20 @@ async def on_message(message):
 
     if message.channel.name == text_command_channel_name:
         if message.content.startswith('!'):
+            ctx = await bot.get_context(message)
+            invoked = ctx.valid
+            if not invoked:
+                try:
+                    await message.delete()  # моментальное удаление неизвестной команды
+                except:
+                    pass
+                return
             await bot.process_commands(message)
             asyncio.create_task(delete_later(message, 7))
             return
         else:
             try:
-                await message.delete()
+                await message.delete()  # мгновенно удалить мусор
             except:
                 pass
             return
@@ -184,6 +192,11 @@ async def delete_later(message, delay):
 @bot.event
 async def on_command_error(ctx, error):
     if isinstance(error, commands.CommandNotFound):
-        asyncio.create_task(delete_later(ctx.message, 7))
+        try:
+            await ctx.message.delete()  # мгновенно удалить фейк-команду
+        except:
+            pass
+    else:
+        raise error
 
 bot.run(os.getenv("DISCORD_TOKEN"))
