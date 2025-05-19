@@ -16,19 +16,10 @@ async def on_member_join(member):
         print(f"Роль {role.name} выдана участнику {member.name}")
     else:
         print("Роль не найдена")
-bot = commands.Bot(command_prefix="!", intents=intents)
-
-@bot.event
-async def on_ready():
-    print(f"Бот {bot.user} запущен!")
-
-@bot.event
-async def on_message(message):
-    if message.author.bot:
-        return
-
-    if message.content == "+ping":
-        await message.channel.send("+")
+bot = commands.Bot(command_prefix='+', intents=intents) 
+@bot.command()
+async def ping(ctx):
+    await ctx.send('+')
 
     await bot.process_commands(message)
 bot.run(os.getenv("DISCORD_TOKEN"))
