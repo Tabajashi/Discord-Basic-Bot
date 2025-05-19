@@ -30,9 +30,17 @@ async def log_event(guild, message):
     if log_channel:
         await log_channel.send(message)
 
+async def delayed_delete(ctx, delay=7):
+    await asyncio.sleep(delay)
+    try:
+        await ctx.message.delete()
+    except:
+        pass
+
 @bot.command()
 async def ping(ctx):
     await ctx.send('+', delete_after=7)
+    await delayed_delete(ctx)
 
 @bot.event
 async def on_voice_state_update(member, before, after):
@@ -75,6 +83,7 @@ async def on_voice_state_update(member, before, after):
 
 @bot.command()
 async def people(ctx, limit: int):
+    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     channel_id = user_voice_channels.get(ctx.author.id)
@@ -87,6 +96,7 @@ async def people(ctx, limit: int):
 
 @bot.command()
 async def rename(ctx, *, name):
+    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     channel_id = user_voice_channels.get(ctx.author.id)
@@ -99,6 +109,7 @@ async def rename(ctx, *, name):
 
 @bot.command()
 async def lock(ctx):
+    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     channel_id = user_voice_channels.get(ctx.author.id)
@@ -111,6 +122,7 @@ async def lock(ctx):
 
 @bot.command()
 async def unlock(ctx):
+    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     channel_id = user_voice_channels.get(ctx.author.id)
@@ -123,6 +135,7 @@ async def unlock(ctx):
 
 @bot.command()
 async def transfer(ctx, member: discord.Member):
+    await delayed_delete(ctx)
     channel_id = user_voice_channels.get(ctx.author.id)
     if not channel_id:
         await ctx.send("Ты не владеешь комнатой.", delete_after=7)
@@ -139,6 +152,7 @@ async def transfer(ctx, member: discord.Member):
 
 @bot.command()
 async def check(ctx):
+    await delayed_delete(ctx)
     if ctx.channel.name != text_command_channel_name:
         return
     cid = user_voice_channels.get(ctx.author.id)
@@ -147,12 +161,12 @@ async def check(ctx):
         await ctx.send(f"Ты владелец комнаты: {channel.name}", delete_after=7)
         return
     if ctx.author.voice and ctx.author.voice.channel:
-        for uid, vcid in user_voice_channels.items():
-            if vcid == ctx.author.voice.channel.id:
-                owner = ctx.guild.get_member(uid)
-                if owner:
-                    await ctx.send(f"Владелец этой комнаты: {owner.mention}", delete_after=7)
-                    return
+        channel = ctx.author.voice.channel
+        for member in channel.members:
+            perms = channel.overwrites_for(member)
+            if perms.manage_channels:
+                await ctx.send(f"Владелец этой комнаты: {member.mention}", delete_after=7)
+                return
     await ctx.send("Ты не владеешь комнатой и не находишься в ней.", delete_after=7)
 
 @bot.event
@@ -165,13 +179,13 @@ async def on_message(message):
         if message.content.startswith('!'):
             if not ctx.command:
                 try:
-                    await message.delete()  # неизвестная команда — сразу
+                    await message.delete()
                 except:
                     pass
                 return
         else:
             try:
-                await message.delete()  # мусор — сразу
+                await message.delete()
             except:
                 pass
             return
@@ -180,10 +194,10 @@ async def on_message(message):
 
 @bot.event
 async def on_command_error(ctx, error):
-    # Любая ошибка команды — удалить сообщение сразу
     try:
         await ctx.message.delete()
     except:
         pass
+    print(f"Ошибка: {error}")
 
 bot.run(os.getenv("DISCORD_TOKEN"))
