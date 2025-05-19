@@ -13,7 +13,7 @@ log_channel_name = "logsvoice"
 
 user_voice_channels = {}  # {owner_id: channel_id}
 
-
+GAMETEST_CHANNEL_NAME = "▌gamestest"
 suits = ['♠️', '♥️', '♦️', '♣️']
 ranks = {
     '2': 2, '3': 3, '4': 4, '5': 5, '6': 6,
