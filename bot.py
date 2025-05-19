@@ -37,8 +37,8 @@ async def log_event(guild, message):
     if log_channel:
         await log_channel.send(message)
 
-@bot.command()
-async def ping(ctx):
+@bot.command(name="myping")
+async def myping(ctx):
     await ctx.send('+', delete_after=7)
     asyncio.create_task(delayed_delete(ctx))
 
