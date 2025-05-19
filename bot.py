@@ -2,6 +2,7 @@ import discord
 import os
 import asyncio
 from discord.ext import commands
+import random
 
 intents = discord.Intents.all()
 bot = commands.Bot(command_prefix='!', intents=intents)
@@ -11,6 +12,112 @@ text_command_channel_name = "📋управление"
 log_channel_name = "logsvoice"
 
 user_voice_channels = {}  # {owner_id: channel_id}
+
+
+suits = ['♠️', '♥️', '♦️', '♣️']
+ranks = {
+    '2': 2, '3': 3, '4': 4, '5': 5, '6': 6,
+    '7': 7, '8': 8, '9': 9, '10': 10,
+    'J': 10, 'Q': 10, 'K': 10, 'A': 11
+}
+
+
+def draw_card(deck):
+    return deck.pop()
+
+
+def calculate_hand_value(hand):
+    value = sum(card[1] for card in hand)
+    aces = sum(1 for card in hand if card[0].startswith('A'))
+    while value > 21 and aces:
+        value -= 10
+        aces -= 1
+    return value
+
+
+class JoinButton(discord.ui.View):
+    def __init__(self, timeout=15):
+        super().__init__(timeout=timeout)
+        self.players = {}
+        self.embed_message = None
+        self.countdown = timeout
+
+    @discord.ui.button(label="Присоединиться", style=discord.ButtonStyle.green, custom_id="join_blackjack")
+    async def join(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id not in self.players:
+            self.players[interaction.user.id] = interaction.user
+            await interaction.response.send_message("Вы присоединились к игре!", ephemeral=True)
+            await self.update_embed()
+        else:
+            await interaction.response.send_message("Вы уже в игре.", ephemeral=True)
+
+    async def update_embed(self):
+        if self.embed_message:
+            joined_list = ', '.join(user.mention for user in self.players.values()) or "никто"
+            embed = discord.Embed(title="🃏 Игра в Блэкджек",
+                                  description=f"⏳ До начала: **{self.countdown}** секунд\n👥 Участники: {joined_list}",
+                                  color=discord.Color.green())
+            await self.embed_message.edit(embed=embed, view=self)
+
+    async def start_timer(self):
+        while self.countdown > 0:
+            await asyncio.sleep(1)
+            self.countdown -= 1
+            await self.update_embed()
+
+    async def on_timeout(self):
+        if self.embed_message:
+            await self.embed_message.edit(view=None)
+
+
+@bot.command()
+async def blackjack(ctx, arg):
+    if arg != "start":
+        return
+
+    if ctx.channel.name != GAMETEST_CHANNEL_NAME:
+        await ctx.send("Команда доступна только в канале ▌gamestest.")
+        return
+
+    view = JoinButton(timeout=15)
+    embed = discord.Embed(title="🃏 Игра в Блэкджек",
+                          description="⏳ До начала: **15** секунд\n👥 Участники: никто",
+                          color=discord.Color.green())
+    msg = await ctx.send(embed=embed, view=view)
+    view.embed_message = msg
+    await view.start_timer()
+
+    await asyncio.sleep(15)
+
+    if not view.players:
+        await ctx.send("❌ Игра не началась. Никто не присоединился.")
+        return
+
+    await ctx.send(f"✅ Игра начинается с {len(view.players)} игроками!")
+
+    # ======== ИГРА БЛЭКДЖЕК ==========
+    deck = [(f"{rank}{suit}", value) for rank, value in ranks.items() for suit in suits]
+    random.shuffle(deck)
+
+    players_data = {}
+    for user in view.players.values():
+        hand = [draw_card(deck), draw_card(deck)]
+        value = calculate_hand_value(hand)
+        players_data[user] = {"hand": hand, "value": value}
+
+    for user, data in players_data.items():
+        cards = ' | '.join(card[0] for card in data["hand"])
+        await ctx.send(f"{user.mention} получил: {cards} — Сумма: **{data['value']}**")
+
+    # Определение победителей
+    valid = [(user, data["value"]) for user, data in players_data.items() if data["value"] <= 21]
+    if not valid:
+        await ctx.send("💥 Все перебрали! Победителей нет.")
+        return
+
+    max_val = max(v for _, v in valid)
+    winners = [user.mention for user, v in valid if v == max_val]
+    await ctx.send(f"🏆 Победитель(и) с {max_val} очками: {', '.join(winners)}")
 
 mod_roles = [
     "﴾𐕣﴿ CHAOS:HEAD ﴾𐕣﴿",
