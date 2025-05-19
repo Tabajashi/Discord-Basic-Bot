@@ -7,7 +7,7 @@ bot = commands.Bot(command_prefix='!', intents=intents)
 
 voice_creator_channel_name = "🎙Создать комнату"
 text_command_channel_name = "📋управление"
-user_voice_channels = {}  # {owner_id: channel_id}
+user_voice_channels = {}  
 
 @bot.event
 async def on_ready():
@@ -23,7 +23,7 @@ async def on_voice_state_update(member, before, after):
     guild = member.guild
     category = after.channel.category if after.channel else None
 
-    # Создание новой комнаты
+    
     if after.channel and after.channel.name == voice_creator_channel_name:
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(connect=False),
@@ -39,16 +39,16 @@ async def on_voice_state_update(member, before, after):
         await member.move_to(new_channel)
         user_voice_channels[member.id] = new_channel.id
 
-    # Обработка выхода
+   
     if before.channel and before.channel.id in user_voice_channels.values():
-        # Если канал пуст — удалить
+        
         if len(before.channel.members) == 0:
             await before.channel.delete()
             to_remove = [uid for uid, cid in user_voice_channels.items() if cid == before.channel.id]
             for uid in to_remove:
                 del user_voice_channels[uid]
         else:
-            # Назначение нового владельца
+            
             for uid, cid in user_voice_channels.items():
                 if cid == before.channel.id and uid == member.id:
                     new_owner = before.channel.members[0]
@@ -57,7 +57,7 @@ async def on_voice_state_update(member, before, after):
                     user_voice_channels[new_owner.id] = before.channel.id
                     break
 
-# Утилита для удаления сообщений
+
 async def clean_command(ctx):
     try:
         await ctx.message.delete()
@@ -124,7 +124,7 @@ async def unlock(ctx):
     await channel.set_permissions(ctx.guild.default_role, connect=True)
     await ctx.send("Комната открыта.", delete_after=5)
 
-# Удаление неизвестных команд
+
 @bot.event
 async def on_command_error(ctx, error):
     if isinstance(error, commands.CommandNotFound):
