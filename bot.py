@@ -145,13 +145,13 @@ async def on_message(message):
         if message.content.startswith('!'):
             if not ctx.command:
                 try:
-                    await message.delete()  # неизвестная команда — сразу
+                    await message.delete()
                 except:
                     pass
                 return
         else:
             try:
-                await message.delete()  # мусор — сразу
+                await message.delete()
             except:
                 pass
             return
@@ -160,12 +160,9 @@ async def on_message(message):
 
 @bot.event
 async def on_command_error(ctx, error):
-    # Любая ошибка команды — удалить сообщение сразу
     try:
         await ctx.message.delete()
     except:
         pass
-    else:
-        raise error
 
 bot.run(os.getenv("DISCORD_TOKEN"))
