@@ -130,11 +130,6 @@ async def check(ctx):
                     return
     await ctx.send("Ты не владеешь комнатой и не находишься в ней.", delete_after=7)
 
-@bot.command()
-async def ping(ctx):
-    await ctx.send('+', delete_after=7)
-    await delayed_delete(ctx)
-
 @bot.event
 async def on_message(message):
     if message.author.bot:
@@ -145,13 +140,13 @@ async def on_message(message):
         if message.content.startswith('!'):
             if not ctx.command:
                 try:
-                    await message.delete()  # неизвестная команда — сразу
+                    await message.delete()
                 except:
                     pass
                 return
         else:
             try:
-                await message.delete()  # мусор — сразу
+                await message.delete()
             except:
                 pass
             return
@@ -160,7 +155,6 @@ async def on_message(message):
 
 @bot.event
 async def on_command_error(ctx, error):
-    # Любая ошибка команды — удалить сообщение сразу
     try:
         await ctx.message.delete()
     except:
