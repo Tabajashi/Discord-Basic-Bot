@@ -30,19 +30,25 @@ async def ping(ctx):
 @bot.event
 async def on_voice_state_update(member, before, after):
     guild = member.guild
-    category = after.channel.category if after.channel else None
 
     ## если зашёл в "создать комнату"
     if after.channel and after.channel.name == voice_creator_channel_name:
+        voice_category = discord.utils.get(guild.categories, name="▌Voice▐")
+
+        if not voice_category:
+            print("Категория ▌Voice▐ не найдена.")
+            return
+
         overwrites = {
-            guild.default_role: discord.PermissionOverwrite(connect=False),
             member: discord.PermissionOverwrite(connect=True, manage_channels=True)
         }
 
         new_channel = await guild.create_voice_channel(
             name=f"{member.name}🔊",
             overwrites=overwrites,
-            category=category
+            category=voice_category,
+            reason="Создание личной комнаты",
+            sync_permissions=True
         )
 
         await member.move_to(new_channel)
@@ -140,11 +146,11 @@ async def unlock(ctx):
 @bot.event
 async def on_message(message):
     if message.channel.name == text_command_channel_name:
-        ## eсли сообщение не команда и не от бота — удалить
         if not message.content.startswith('!') and not message.author.bot:
             await message.delete()
-            return  ## Не продолжаем обработку
+            return
     await bot.process_commands(message)
+
 @bot.event
 async def on_command_error(ctx, error):
     if isinstance(error, commands.CommandNotFound):
@@ -152,6 +158,7 @@ async def on_command_error(ctx, error):
             await ctx.message.delete()
         except:
             pass
+
 @bot.command()
 async def check(ctx):
     await clean_command(ctx)
@@ -159,14 +166,12 @@ async def check(ctx):
     if ctx.channel.name != text_command_channel_name:
         return
 
-    # Получаем ID голосового канала, которым владеет пользователь
     user_channel_id = user_voice_channels.get(ctx.author.id)
 
     if user_channel_id:
         channel = ctx.guild.get_channel(user_channel_id)
         await ctx.send(f"Ты владелец комнаты: {channel.name}", delete_after=5)
     else:
-        # Ищем владельца по каналу, если пользователь внутри своей комнаты
         for uid, cid in user_voice_channels.items():
             if ctx.author.voice and ctx.author.voice.channel and ctx.author.voice.channel.id == cid:
                 owner = ctx.guild.get_member(uid)
@@ -174,4 +179,5 @@ async def check(ctx):
                     await ctx.send(f"Владелец этой комнаты: {owner.mention}", delete_after=5)
                     return
         await ctx.send("Ты не владеешь голосовой комнатой и не находишься в ней.", delete_after=5)
+
 bot.run(os.getenv("DISCORD_TOKEN"))
