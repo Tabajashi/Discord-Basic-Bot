@@ -161,42 +161,29 @@ async def on_message(message):
         return
 
     if message.channel.name == text_command_channel_name:
+        ctx = await bot.get_context(message)
         if message.content.startswith('!'):
-            ctx = await bot.get_context(message)
-            invoked = ctx.valid
-            if not invoked:
+            if not ctx.command:
                 try:
-                    await message.delete()  # моментальное удаление неизвестной команды
+                    await message.delete()  # неизвестная команда — сразу
                 except:
                     pass
                 return
-            await bot.process_commands(message)
-            asyncio.create_task(delete_later(message, 7))
-            return
         else:
             try:
-                await message.delete()  # мгновенно удалить мусор
+                await message.delete()  # мусор — сразу
             except:
                 pass
             return
 
     await bot.process_commands(message)
 
-async def delete_later(message, delay):
-    await asyncio.sleep(delay)
-    try:
-        await message.delete()
-    except:
-        pass
-
 @bot.event
 async def on_command_error(ctx, error):
-    if isinstance(error, commands.CommandNotFound):
-        try:
-            await ctx.message.delete()  # мгновенно удалить фейк-команду
-        except:
-            pass
-    else:
-        raise error
+    # Любая ошибка команды — удалить сообщение сразу
+    try:
+        await ctx.message.delete()
+    except:
+        pass
 
 bot.run(os.getenv("DISCORD_TOKEN"))
