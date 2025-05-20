@@ -287,7 +287,7 @@ text_command_channel_prefix = "🔊┃"
 user_voice_channels = {}
 
 # Герб Аогири
-AOGIRI_ICON_URL = "https://imgur.com/5hlGdqH"
+AOGIRI_ICON_URL = "https://i.imgur.com/5hlGdqH.png"
 class VoiceControlButtons(discord.ui.View):
     def __init__(self, owner_id):
         super().__init__(timeout=None)
