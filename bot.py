@@ -352,6 +352,32 @@ class VoiceControlButtons(discord.ui.View):
             await interaction.followup.send("⚠️ Время ожидания истекло.", ephemeral=True)
 
     @discord.ui.button(label="🔁 Передать", style=discord.ButtonStyle.gray)
+    async def transfer(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message("Упомяни пользователя для передачи комнаты:", ephemeral=True)
+
+        def check(msg):
+            return msg.author == interaction.user and msg.channel == interaction.channel
+        try:
+            msg = await bot.wait_for("message", check=check, timeout=30)
+            if not msg.mentions:
+                return await interaction.followup.send("⚠️ Упомяни пользователя!", ephemeral=True)
+            new_owner = msg.mentions[0]
+            if new_owner.bot:
+                return await interaction.followup.send("⚠️ Бот не может быть владельцем.", ephemeral=True)
+
+            cid = user_voice_channels.get(interaction.user.id)
+            if not cid:
+                return await interaction.followup.send("Комната не найдена.", ephemeral=True)
+            channel = interaction.guild.get_channel(cid)
+
+            await channel.set_permissions(new_owner, connect=True, manage_channels=True)
+            del user_voice_channels[interaction.user.id]
+            user_voice_channels[new_owner.id] = cid
+
+            await msg.delete()
+            await interaction.followup.send(f"🔁 Комната передана {new_owner.mention}", ephemeral=True)
+        except:
+            await interaction.followup.send("⚠️ Время ожидания истекло.", ephemeral=True)
     @discord.ui.button(label="🚫 Кикнуть", style=discord.ButtonStyle.danger)
     async def kick_member(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_message("Упомяни пользователя, которого хочешь кикнуть из комнаты:", ephemeral=True)
@@ -382,32 +408,6 @@ class VoiceControlButtons(discord.ui.View):
             await interaction.followup.send(f"🚫 {target.mention} кикнут из комнаты.", ephemeral=True)
             await msg.delete()
 
-        except:
-            await interaction.followup.send("⚠️ Время ожидания истекло.", ephemeral=True)
-    async def transfer(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message("Упомяни пользователя для передачи комнаты:", ephemeral=True)
-
-        def check(msg):
-            return msg.author == interaction.user and msg.channel == interaction.channel
-        try:
-            msg = await bot.wait_for("message", check=check, timeout=30)
-            if not msg.mentions:
-                return await interaction.followup.send("⚠️ Упомяни пользователя!", ephemeral=True)
-            new_owner = msg.mentions[0]
-            if new_owner.bot:
-                return await interaction.followup.send("⚠️ Бот не может быть владельцем.", ephemeral=True)
-
-            cid = user_voice_channels.get(interaction.user.id)
-            if not cid:
-                return await interaction.followup.send("Комната не найдена.", ephemeral=True)
-            channel = interaction.guild.get_channel(cid)
-
-            await channel.set_permissions(new_owner, connect=True, manage_channels=True)
-            del user_voice_channels[interaction.user.id]
-            user_voice_channels[new_owner.id] = cid
-
-            await msg.delete()
-            await interaction.followup.send(f"🔁 Комната передана {new_owner.mention}", ephemeral=True)
         except:
             await interaction.followup.send("⚠️ Время ожидания истекло.", ephemeral=True)
 @bot.event
