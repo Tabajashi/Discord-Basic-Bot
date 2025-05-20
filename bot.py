@@ -6,11 +6,7 @@ import random
 
 intents = discord.Intents.all()
 bot = commands.Bot(command_prefix='!', intents=intents)
-intents = discord.Intents.default()
-intents.message_content = True
-intents.voice_states = True
-intents.guilds = True
-intents.members = True
+
 voice_creator_channel_name = "🎙Создать комнату"
 text_command_channel_name = "📋управление"
 log_channel_name = "logsvoice"
@@ -278,30 +274,162 @@ async def reply_and_delete(ctx, content):
     reply = await ctx.send(content)
     asyncio.create_task(delayed_delete(reply))
     asyncio.create_task(delayed_delete(ctx.message))
-    text_channel = discord.utils.get(guild.text_channels, name=text_command_channel_name)
-    if text_channel:
-        embed = discord.Embed(
-        title="🎛 Управление голосовой комнатой",
-        description=(
-            f"{member.mention}, твоя комната **{new_channel.name}** создана!\n\n"
-            "**Доступные команды:**\n"
-            "`!people <число>` — установить лимит пользователей\n"
-            "`!rename <название>` — изменить название комнаты\n"
-            "`!lock` — закрыть комнату\n"
-            "`!unlock` — открыть комнату\n"
-            "`!transfer @пользователь` — передать владение\n"
-            "`!check` — узнать владельца"
-        ),
-        color=discord.Color.blue()
-    )
-    embed.set_footer(text="Управление доступно только владельцу комнаты.")
-    await text_channel.send(embed=embed)
 
 @bot.command()
 async def ping(ctx):
     await reply_and_delete(ctx, '+')
 
+voice_creator_channel_name = "🎙Создать комнату"
+text_command_channel_name = "commands"
+log_channel_name = "logsvoice"
+user_voice_channels = {}
 
+# 🔧 Логирование
+async def log_event(guild, message: str):
+    log_channel = discord.utils.get(guild.text_channels, name=log_channel_name)
+    if log_channel:
+        await log_channel.send(message)
 
-setup_moderation_commands(bot)
+# 📩 Удаление старых команд и ответов
+async def reply_and_delete(ctx, message):
+    await ctx.reply(message, delete_after=10)
+    await ctx.message.delete(delay=0)
+
+# 🎛️ Интерфейс кнопок
+class VoiceControlButtons(discord.ui.View):
+    def __init__(self, owner_id):
+        super().__init__(timeout=None)
+        self.owner_id = owner_id
+
+    async def interaction_check(self, interaction: discord.Interaction):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("⛔ Только владелец комнаты может использовать эти кнопки.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="🔒 Закрыть", style=discord.ButtonStyle.danger)
+    async def lock(self, interaction: discord.Interaction, button: discord.ui.Button):
+        channel_id = user_voice_channels.get(self.owner_id)
+        if channel_id:
+            channel = interaction.guild.get_channel(channel_id)
+            await channel.set_permissions(interaction.guild.default_role, connect=False)
+            await interaction.response.send_message("🔒 Комната закрыта.", ephemeral=True)
+
+    @discord.ui.button(label="🔓 Открыть", style=discord.ButtonStyle.success)
+    async def unlock(self, interaction: discord.Interaction, button: discord.ui.Button):
+        channel_id = user_voice_channels.get(self.owner_id)
+        if channel_id:
+            channel = interaction.guild.get_channel(channel_id)
+            await channel.set_permissions(interaction.guild.default_role, connect=True)
+            await interaction.response.send_message("🔓 Комната открыта.", ephemeral=True)
+
+    @discord.ui.button(label="❌ Удалить", style=discord.ButtonStyle.red)
+    async def delete(self, interaction: discord.Interaction, button: discord.ui.Button):
+        channel_id = user_voice_channels.get(self.owner_id)
+        if channel_id:
+            channel = interaction.guild.get_channel(channel_id)
+            await channel.delete()
+            del user_voice_channels[self.owner_id]
+            await interaction.response.send_message("💥 Комната удалена.", ephemeral=True)
+
+    @discord.ui.button(label="✏️ Переименовать", style=discord.ButtonStyle.primary)
+    async def rename(self, interaction: discord.Interaction, button: discord.ui.Button):
+        class RenameModal(discord.ui.Modal, title="📝 Новое имя комнаты"):
+            new_name = discord.ui.TextInput(label="Название", placeholder="Введите новое имя", max_length=32)
+
+            async def on_submit(self, inner_interaction: discord.Interaction):
+                channel_id = user_voice_channels.get(self.owner_id)
+                if channel_id:
+                    channel = inner_interaction.guild.get_channel(channel_id)
+                    await channel.edit(name=self.new_name.value)
+                    await inner_interaction.response.send_message(f"✅ Название обновлено: **{self.new_name.value}**", ephemeral=True)
+
+        await interaction.response.send_modal(RenameModal())
+
+    @discord.ui.button(label="🔁 Передать", style=discord.ButtonStyle.secondary)
+    async def transfer(self, interaction: discord.Interaction, button: discord.ui.Button):
+        class TransferModal(discord.ui.Modal, title="📤 Передача владельца"):
+            user_id_input = discord.ui.TextInput(label="ID нового владельца", placeholder="123456789012345678")
+
+            async def on_submit(self, inner_interaction: discord.Interaction):
+                try:
+                    new_owner_id = int(self.user_id_input.value)
+                    new_owner = await inner_interaction.guild.fetch_member(new_owner_id)
+                    if new_owner.bot:
+                        await inner_interaction.response.send_message("❌ Нельзя передавать боту.", ephemeral=True)
+                        return
+                    channel_id = user_voice_channels.get(self.owner_id)
+                    if channel_id:
+                        channel = inner_interaction.guild.get_channel(channel_id)
+                        await channel.set_permissions(new_owner, connect=True, manage_channels=True)
+                        del user_voice_channels[self.owner_id]
+                        user_voice_channels[new_owner.id] = channel.id
+                        await inner_interaction.response.send_message(f"✅ Новый владелец: {new_owner.mention}", ephemeral=True)
+                except:
+                    await inner_interaction.response.send_message("⚠️ Ошибка при передаче.", ephemeral=True)
+
+        await interaction.response.send_modal(TransferModal())
+
+    @discord.ui.button(label="👥 Лимит", style=discord.ButtonStyle.blurple)
+    async def set_limit(self, interaction: discord.Interaction, button: discord.ui.Button):
+        class LimitModal(discord.ui.Modal, title="👥 Установить лимит участников"):
+            limit_input = discord.ui.TextInput(label="Лимит", placeholder="Например: 5")
+
+            async def on_submit(self, inner_interaction: discord.Interaction):
+                try:
+                    limit = int(self.limit_input.value)
+                    if 0 < limit <= 99:
+                        channel_id = user_voice_channels.get(self.owner_id)
+                        if channel_id:
+                            channel = inner_interaction.guild.get_channel(channel_id)
+                            await channel.edit(user_limit=limit)
+                            await inner_interaction.response.send_message(f"🔢 Новый лимит: **{limit}**", ephemeral=True)
+                except:
+                    await inner_interaction.response.send_message("⚠️ Введите корректное число.", ephemeral=True)
+
+        await interaction.response.send_modal(LimitModal())
+
+# 🔄 Авто-обработка каналов
+@bot.event
+async def on_voice_state_update(member, before, after):
+    guild = member.guild
+
+    if after.channel and after.channel.name == voice_creator_channel_name:
+        category = discord.utils.get(guild.categories, name="▌Voice▐")
+        if not category:
+            return
+
+        new_channel = await guild.create_voice_channel(f"{member.name}🔊", category=category)
+        await new_channel.set_permissions(member, connect=True, manage_channels=True)
+        await member.move_to(new_channel)
+        user_voice_channels[member.id] = new_channel.id
+
+        embed = discord.Embed(
+            title="👁 Твоя комната создана...",
+            description="Ты теперь владеешь личной комнатой. Настрой её ниже.",
+            color=discord.Color.red()
+        )
+        view = VoiceControlButtons(member.id)
+        text_channel = discord.utils.get(guild.text_channels, name=text_command_channel_name)
+        if text_channel:
+            await text_channel.send(content=member.mention, embed=embed, view=view)
+
+        await log_event(guild, f"✅ {member.mention} создал комнату: **{new_channel.name}**")
+
+    if before.channel and before.channel.id in user_voice_channels.values():
+        if len(before.channel.members) == 0:
+            await before.channel.delete()
+            to_remove = [uid for uid, cid in user_voice_channels.items() if cid == before.channel.id]
+            for uid in to_remove:
+                del user_voice_channels[uid]
+            await log_event(guild, f"❌ Комната **{before.channel.name}** была удалена.")
+        else:
+            for uid, cid in list(user_voice_channels.items()):
+                if cid == before.channel.id and uid == member.id:
+                    new_owner = before.channel.members[0]
+                    await before.channel.set_permissions(new_owner, connect=True, manage_channels=True)
+                    del user_voice_channels[uid]
+                    user_voice_channels[new_owner.id] = before.channel.id
+                    await log_event(guild, f"🔁 {before.channel.name}: передано {member.mention} → {new_owner.mention}")
+                    break
 bot.run(os.getenv("DISCORD_TOKEN"))
