@@ -36,7 +36,7 @@ def calculate_hand_value(hand):
     return value
 
 
-class BlackjackGame:
+class BlackjackGame: #Класс для игры в блэкджек
     def __init__(self, players):
         self.deck = [(f"{rank}{suit}", value) for rank, value in ranks.items() for suit in suits]
         random.shuffle(self.deck)
